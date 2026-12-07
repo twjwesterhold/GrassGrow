@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="TimeControls.uss" />
+    <ui:VisualElement name="time-controls" class="time-controls">
+        <ui:Button name="pause-button" class="icon-button icon-pause" />
+        <ui:Button name="step-button" class="icon-button icon-skip" />
+        <ui:Button name="speed-button" class="icon-button" />
+    </ui:VisualElement>
+</ui:UXML>

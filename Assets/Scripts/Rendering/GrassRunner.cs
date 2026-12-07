@@ -26,6 +26,8 @@ namespace Rendering
         [SerializeField, Min(1)] private int _subdivision = 2;
         [SerializeField] private int _seed = 12345;
         [SerializeField, Min(0)] private int _startingPatches = 3;
+        [Tooltip("How many grass cells to keep clear of the coastline (and of any hole in the dirt). 0 = grass may touch the edge.")]
+        [SerializeField, Min(0)] private int _coastMargin = 1;
 
         [Header("Time controls")]
         [Tooltip("Steps per second for each speed setting. The speed action cycles through these.")]
@@ -68,16 +70,29 @@ namespace Rendering
             _shown = new CellState[width * height];
             _grassOrigin = new Vector3Int(bounds.xMin * _subdivision, bounds.yMin * _subdivision, 0);
 
+            // Which grass cells sit on dirt? Each grass cell lies inside exactly one terrain cell.
+            var onDirt = new bool[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    var groundCell = new Vector3Int(bounds.xMin + x / _subdivision, bounds.yMin + y / _subdivision, 0);
+                    onDirt[y * width + x] = _terrain.GetTile(groundCell) == _dirtTile;
+                }
+            }
+
+            // Keep grass off the coastline: shrink the dirt mask by _coastMargin grass cells.
+            // This is independent of the tile art, so it works however the rule tile's edges look.
+            bool[] allowed = Erode(onDirt, width, height, _coastMargin);
+
             var growable = new List<Vector2Int>();
             for (int y = 0; y < height; y++)
             {
                 for (int x = 0; x < width; x++)
                 {
-                    // Each grass cell sits inside exactly one terrain cell; ask that tile if it's dirt.
-                    var groundCell = new Vector3Int(bounds.xMin + x / _subdivision, bounds.yMin + y / _subdivision, 0);
-                    bool isDirt = _terrain.GetTile(groundCell) == _dirtTile;
-                    _sim.SetGrowable(x, y, isDirt);
-                    if (isDirt) growable.Add(new Vector2Int(x, y));
+                    bool ok = allowed[y * width + x];
+                    _sim.SetGrowable(x, y, ok);
+                    if (ok) growable.Add(new Vector2Int(x, y));
                 }
             }
 
@@ -114,19 +129,22 @@ namespace Rendering
             }
         }
 
+        // --- Public API: input actions and UI buttons both go through these ---
+
+        public bool Paused => _clock != null && _clock.Paused;
+        public float StepsPerSecond => _clock?.StepsPerSecond ?? 0f;
+        public int SpeedIndex => _clock?.SpeedIndex ?? 0;
+        public int StepCount => _sim?.StepCount ?? 0;
+
+        public void TogglePause() => _clock?.TogglePause();
+        public void StepOnce() => _clock?.RequestStep();
+        public void CycleSpeed() => _clock?.CycleSpeed();
+
         private void Update()
         {
-            if (_togglePauseAction != null && _togglePauseAction.action.WasPressedThisFrame())
-            {
-                _clock.TogglePause();
-                Debug.Log(_clock.Paused ? "Paused" : "Resumed", this);
-            }
-            if (_stepOnceAction != null && _stepOnceAction.action.WasPressedThisFrame()) _clock.RequestStep();
-            if (_cycleSpeedAction != null && _cycleSpeedAction.action.WasPressedThisFrame())
-            {
-                _clock.CycleSpeed();
-                Debug.Log($"Speed: {_clock.StepsPerSecond} steps/sec", this);
-            }
+            if (_togglePauseAction != null && _togglePauseAction.action.WasPressedThisFrame()) TogglePause();
+            if (_stepOnceAction != null && _stepOnceAction.action.WasPressedThisFrame()) StepOnce();
+            if (_cycleSpeedAction != null && _cycleSpeedAction.action.WasPressedThisFrame()) CycleSpeed();
 
             int steps = _clock.Tick(Time.deltaTime);
             for (int i = 0; i < steps; i++) _sim.Step();
@@ -160,6 +178,42 @@ namespace Rendering
                     _grass.SetTile(_grassOrigin + new Vector3Int(x, y, 0), TileFor(state));
                 }
             }
+        }
+
+        /// <summary>
+        /// Shrinks the true region of a mask: each pass keeps a cell only if it and all 8 neighbors are
+        /// true. Cells outside the grid count as false, so the grid border erodes too.
+        /// </summary>
+        private static bool[] Erode(bool[] mask, int width, int height, int passes)
+        {
+            bool[] current = mask;
+            for (int pass = 0; pass < passes; pass++)
+            {
+                var next = new bool[current.Length];
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        bool keep = true;
+                        for (int dy = -1; dy <= 1 && keep; dy++)
+                        {
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx;
+                                int ny = y + dy;
+                                if (nx < 0 || nx >= width || ny < 0 || ny >= height || !current[ny * width + nx])
+                                {
+                                    keep = false;
+                                    break;
+                                }
+                            }
+                        }
+                        next[y * width + x] = keep;
+                    }
+                }
+                current = next;
+            }
+            return current;
         }
 
         private TileBase TileFor(CellState state) => state switch

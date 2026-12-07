@@ -1,0 +1,48 @@
+.time-controls {
+    /* Icon color: the PNGs are plain white and get tinted by this. Try rgb(170, 110, 255) for purple. */
+    --icon-color: rgb(255, 255, 255);
+
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    flex-direction: row;
+    align-items: center;
+}
+
+/* Flat buttons: strip the default theme's borders and gradient so nothing looks raised or shadowed. */
+.time-controls Button {
+    width: 24px;
+    height: 22px;
+    margin: 0 1px;
+    padding: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 3px;
+}
+
+.time-controls Button:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+.time-controls Button:active {
+    background-color: rgba(255, 255, 255, 0.35);
+}
+
+.time-controls Button:disabled {
+    opacity: 0.4;
+}
+
+/* Icon buttons: a fixed-size 16x16 image centered in the button (no scaling, so pixels stay crisp). */
+.icon-button {
+    -unity-background-image-tint-color: var(--icon-color);
+    background-size: 16px 16px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.icon-play    { background-image: url("../Sprites/Hud/icon-play.png"); }
+.icon-pause   { background-image: url("../Sprites/Hud/icon-pause.png"); }
+.icon-skip    { background-image: url("../Sprites/Hud/icon-skip.png"); }
+.speed-1      { background-image: url("../Sprites/Hud/icon-speed-1.png"); }
+.speed-2      { background-image: url("../Sprites/Hud/icon-speed-2.png"); }
+.speed-3      { background-image: url("../Sprites/Hud/icon-speed-3.png"); }

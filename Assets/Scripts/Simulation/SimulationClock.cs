@@ -18,6 +18,7 @@ namespace Simulation
 
         public bool Paused { get; private set; }
         public float StepsPerSecond => _stepsPerSecond[_speedIndex];
+        public int SpeedIndex => _speedIndex;
 
         public SimulationClock(float[] stepsPerSecondPresets, int startIndex = 0)
         {
