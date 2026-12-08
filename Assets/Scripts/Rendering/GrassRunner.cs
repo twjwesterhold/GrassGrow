@@ -15,12 +15,23 @@ namespace Rendering
     {
         [Header("Tilemaps")]
         [SerializeField] private Tilemap _terrain;
+        [Tooltip("Mature grass (and the fallback for immature if the field below is empty).")]
         [SerializeField] private Tilemap _grass;
+        [Tooltip("Optional. A tilemap under the same Grid as the grass tilemap, with a LOWER sorting order, so immature grass always draws beneath mature grass.")]
+        [SerializeField] private Tilemap _immatureGrass;
 
         [Header("Tiles")]
         [SerializeField] private TileBase _dirtTile;
-        [SerializeField] private TileBase _immatureTile;
-        [SerializeField] private TileBase _matureTile;
+        [Tooltip("Variants for immature grass. Each cell permanently uses one of these, chosen by its position.")]
+        [SerializeField] private TileBase[] _immatureTiles;
+        [Tooltip("Variants for mature grass. Each cell permanently uses one of these, chosen by its position.")]
+        [SerializeField] private TileBase[] _matureTiles;
+
+        [Header("Placement jitter")]
+        [Tooltip("Max random offset of each tuft inside its cell, in pixels, on each axis (+/-). 0 = none.")]
+        [SerializeField, Min(0)] private int _jitterPixels = 2;
+        [Tooltip("How many art pixels span one grass cell (8 for 8x8 cells). Keeps offsets on the pixel grid.")]
+        [SerializeField, Min(1)] private int _pixelsPerGrassCell = 8;
 
         [Header("Simulation")]
         [SerializeField, Min(1)] private int _subdivision = 2;
@@ -44,6 +55,7 @@ namespace Rendering
         private SimulationClock _clock;
         private CellState[] _shown;      // what's currently painted, so we only touch tiles that changed
         private Vector3Int _grassOrigin; // grass-tilemap cell coordinate of sim cell (0, 0)
+        private float _pixelWorldSize;   // world-space size of one art pixel, for pixel-snapped jitter
         private bool _peeking;
         private bool _needsRepaint;
 
@@ -57,8 +69,16 @@ namespace Rendering
                 return;
             }
 
+            if (_immatureGrass != null && _immatureGrass.layoutGrid != _grass.layoutGrid)
+            {
+                Debug.LogError("GrassRunner: the immature grass tilemap must be a child of the same Grid as the grass tilemap.", this);
+                enabled = false;
+                return;
+            }
+
             // Make the grass grid match the terrain automatically: same origin, cell size / subdivision.
             _grass.layoutGrid.cellSize = _terrain.layoutGrid.cellSize / _subdivision;
+            _pixelWorldSize = _grass.layoutGrid.cellSize.x / _pixelsPerGrassCell;
 
             _terrain.CompressBounds();
             BoundsInt bounds = _terrain.cellBounds;
@@ -175,7 +195,22 @@ namespace Rendering
                     if (_shown[i] == state) continue;
 
                     _shown[i] = state;
-                    _grass.SetTile(_grassOrigin + new Vector3Int(x, y, 0), TileFor(state));
+                    var cell = _grassOrigin + new Vector3Int(x, y, 0);
+
+                    // A cell lives on exactly one layer: immature on the lower tilemap (if there is one),
+                    // everything else on the main one. Clear the layer it's leaving, then place it.
+                    Tilemap immatureMap = _immatureGrass != null ? _immatureGrass : _grass;
+                    Tilemap target = state == CellState.Immature ? immatureMap : _grass;
+                    Tilemap other = state == CellState.Immature ? _grass : immatureMap;
+                    if (other != target) other.SetTile(cell, null);
+
+                    target.SetTile(cell, TileFor(state, x, y));
+
+                    // SetTile resets the cell's transform, so the offset is applied after every placement.
+                    if (state != CellState.Empty)
+                    {
+                        target.SetTransformMatrix(cell, Matrix4x4.TRS(JitterFor(x, y), Quaternion.identity, Vector3.one));
+                    }
                 }
             }
         }
@@ -216,11 +251,49 @@ namespace Rendering
             return current;
         }
 
-        private TileBase TileFor(CellState state) => state switch
+        private TileBase TileFor(CellState state, int x, int y) => state switch
         {
-            CellState.Immature => _immatureTile,
-            CellState.Mature => _matureTile,
+            CellState.Immature => Pick(_immatureTiles, x, y),
+            CellState.Mature => Pick(_matureTiles, x, y),
             _ => null, // null clears the tile
         };
+
+        /// <summary>
+        /// A stable per-cell offset in whole art pixels (so tufts stay on the pixel grid), derived from
+        /// the cell position. Like the variant pick, this is cosmetic and never touches the sim's RNG.
+        /// </summary>
+        private Vector3 JitterFor(int x, int y)
+        {
+            if (_jitterPixels == 0) return Vector3.zero;
+
+            int range = _jitterPixels * 2 + 1;
+            int dx = (int)(Hash(x + 9173, y - 4421) % (uint)range) - _jitterPixels;
+            int dy = (int)(Hash(y + 31337, x - 7919) % (uint)range) - _jitterPixels;
+            return new Vector3(dx * _pixelWorldSize, dy * _pixelWorldSize, 0f);
+        }
+
+        /// <summary>
+        /// Chooses a variant by hashing the cell position, so a given cell always looks the same
+        /// (no flicker on repaint) and neighboring cells vary. Deliberately not the sim's RNG:
+        /// how things look must never consume or alter the simulation's random stream.
+        /// </summary>
+        private static TileBase Pick(TileBase[] variants, int x, int y)
+        {
+            if (variants == null || variants.Length == 0) return null;
+            if (variants.Length == 1) return variants[0];
+            return variants[(int)(Hash(x, y) % (uint)variants.Length)];
+        }
+
+        private static uint Hash(int x, int y)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 73856093u ^ (uint)y * 19349663u;
+                h ^= h >> 13;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 16;
+                return h;
+            }
+        }
     }
 }
