@@ -33,6 +33,10 @@ namespace Rendering
         [Tooltip("How many art pixels span one grass cell (8 for 8x8 cells). Keeps offsets on the pixel grid.")]
         [SerializeField, Min(1)] private int _pixelsPerGrassCell = 8;
 
+        [Header("Leaning (driven by GrassBender)")]
+        [Tooltip("How many art pixels the tuft's base sits BELOW the sprite's pivot (0 if the pivot is at the base). Tufts tilt around their base, so this keeps the base planted.")]
+        [SerializeField, Min(0)] private int _baseBelowPivotPixels = 0;
+
         [Header("Simulation")]
         [SerializeField, Min(1)] private int _subdivision = 2;
         [SerializeField] private int _seed = 12345;
@@ -56,6 +60,7 @@ namespace Rendering
         private CellState[] _shown;      // what's currently painted, so we only touch tiles that changed
         private Vector3Int _grassOrigin; // grass-tilemap cell coordinate of sim cell (0, 0)
         private float _pixelWorldSize;   // world-space size of one art pixel, for pixel-snapped jitter
+        private float[] _leanDegrees;    // per-cell lean angle (positive = leaning right), reapplied on every repaint
         private bool _peeking;
         private bool _needsRepaint;
 
@@ -88,6 +93,7 @@ namespace Rendering
             _sim = new GrassSimulation(width, height, (ulong)_seed);
             _clock = new SimulationClock(_stepsPerSecondPresets, _startSpeedIndex);
             _shown = new CellState[width * height];
+            _leanDegrees = new float[width * height];
             _grassOrigin = new Vector3Int(bounds.xMin * _subdivision, bounds.yMin * _subdivision, 0);
 
             // Which grass cells sit on dirt? Each grass cell lies inside exactly one terrain cell.
@@ -160,6 +166,40 @@ namespace Rendering
         public void StepOnce() => _clock?.RequestStep();
         public void CycleSpeed() => _clock?.CycleSpeed();
 
+        // --- Hooks for GrassBender (purely cosmetic leaning of tufts; the sim never sees this) ---
+
+        public bool IsReady => _sim != null;
+        public int GrassWidth => _sim?.Width ?? 0;
+        public int GrassHeight => _sim?.Height ?? 0;
+        public float GrassCellSize => _grass.layoutGrid.cellSize.x;
+
+        /// <summary>What is currently drawn at a grass cell (may be the previous step while peeking).</summary>
+        public CellState ShownStateAt(int x, int y) => _shown[y * GrassWidth + x];
+
+        public bool TryGetCell(Vector3 world, out int x, out int y)
+        {
+            Vector3Int c = _grass.WorldToCell(world);
+            x = c.x - _grassOrigin.x;
+            y = c.y - _grassOrigin.y;
+            return _sim != null && x >= 0 && x < _sim.Width && y >= 0 && y < _sim.Height;
+        }
+
+        public Vector3 CellCenterWorld(int x, int y) =>
+            _grass.GetCellCenterWorld(_grassOrigin + new Vector3Int(x, y, 0));
+
+        /// <summary>Tilts the tuft at a cell sideways by this many degrees (positive = leaning right, 0 = upright), pivoting at its base.</summary>
+        public void SetLean(int x, int y, float degrees)
+        {
+            int i = y * GrassWidth + x;
+            _leanDegrees[i] = degrees;
+
+            CellState state = _shown[i];
+            if (state == CellState.Empty) return;
+
+            Tilemap map = state == CellState.Immature && _immatureGrass != null ? _immatureGrass : _grass;
+            map.SetTransformMatrix(_grassOrigin + new Vector3Int(x, y, 0), TransformFor(x, y, degrees));
+        }
+
         private void Update()
         {
             if (_togglePauseAction != null && _togglePauseAction.action.WasPressedThisFrame()) TogglePause();
@@ -209,7 +249,7 @@ namespace Rendering
                     // SetTile resets the cell's transform, so the offset is applied after every placement.
                     if (state != CellState.Empty)
                     {
-                        target.SetTransformMatrix(cell, Matrix4x4.TRS(JitterFor(x, y), Quaternion.identity, Vector3.one));
+                        target.SetTransformMatrix(cell, TransformFor(x, y, _leanDegrees[i]));
                     }
                 }
             }
@@ -257,6 +297,28 @@ namespace Rendering
             CellState.Mature => Pick(_matureTiles, x, y),
             _ => null, // null clears the tile
         };
+
+        /// <summary>
+        /// The full per-tuft transform: its jitter offset plus a rigid tilt about the tuft's base.
+        /// Tile transforms rotate around the sprite's pivot, so when the base sits below the pivot
+        /// we add a translation that puts the base back where it was.
+        /// </summary>
+        private Matrix4x4 TransformFor(int x, int y, float leanDegrees)
+        {
+            Vector3 jitter = JitterFor(x, y);
+            if (leanDegrees == 0f) return Matrix4x4.Translate(jitter);
+
+            // Unity's +Z rotation is counter-clockwise, so leaning right is a negative angle.
+            float theta = -leanDegrees * Mathf.Deg2Rad;
+            float sin = Mathf.Sin(theta);
+            float cos = Mathf.Cos(theta);
+
+            // Rotate about the base point B = (0, -b) relative to the pivot: translation = B - R*B.
+            float b = _baseBelowPivotPixels * _pixelWorldSize;
+            var baseFix = new Vector3(-b * sin, b * (cos - 1f), 0f);
+
+            return Matrix4x4.TRS(jitter + baseFix, Quaternion.Euler(0f, 0f, -leanDegrees), Vector3.one);
+        }
 
         /// <summary>
         /// A stable per-cell offset in whole art pixels (so tufts stay on the pixel grid), derived from
