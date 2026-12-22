@@ -33,6 +33,9 @@ namespace Rendering
         [Tooltip("How many art pixels span one grass cell (8 for 8x8 cells). Keeps offsets on the pixel grid.")]
         [SerializeField, Min(1)] private int _pixelsPerGrassCell = 8;
 
+        [Tooltip("Mirror about half of the tufts horizontally (chosen by position, stable). Needs each sprite's pivot centered horizontally, or flipped tufts will shift sideways.")]
+        [SerializeField] private bool _randomFlip = true;
+
         [Header("Leaning (driven by GrassBender)")]
         [Tooltip("How many art pixels the tuft's base sits BELOW the sprite's pivot (0 if the pivot is at the base). Tufts tilt around their base, so this keeps the base planted.")]
         [SerializeField, Min(0)] private int _baseBelowPivotPixels = 0;
@@ -306,7 +309,12 @@ namespace Rendering
         private Matrix4x4 TransformFor(int x, int y, float leanDegrees)
         {
             Vector3 jitter = JitterFor(x, y);
-            if (leanDegrees == 0f) return Matrix4x4.Translate(jitter);
+
+            // TRS applies scale first, then rotation, so a mirrored tuft still tilts about its base
+            // in the same direction. The mirror is about the sprite's pivot.
+            Vector3 scale = IsFlipped(x, y) ? new Vector3(-1f, 1f, 1f) : Vector3.one;
+
+            if (leanDegrees == 0f) return Matrix4x4.TRS(jitter, Quaternion.identity, scale);
 
             // Unity's +Z rotation is counter-clockwise, so leaning right is a negative angle.
             float theta = -leanDegrees * Mathf.Deg2Rad;
@@ -317,8 +325,14 @@ namespace Rendering
             float b = _baseBelowPivotPixels * _pixelWorldSize;
             var baseFix = new Vector3(-b * sin, b * (cos - 1f), 0f);
 
-            return Matrix4x4.TRS(jitter + baseFix, Quaternion.Euler(0f, 0f, -leanDegrees), Vector3.one);
+            return Matrix4x4.TRS(jitter + baseFix, Quaternion.Euler(0f, 0f, -leanDegrees), scale);
         }
+
+        /// <summary>
+        /// Stable per-cell coin flip for mirroring. Uses a different hash input than the variant pick
+        /// and jitter so the three choices don't correlate. Cosmetic only; never the sim's RNG.
+        /// </summary>
+        private bool IsFlipped(int x, int y) => _randomFlip && (Hash(x - 5081, y + 2749) & 1u) == 1u;
 
         /// <summary>
         /// A stable per-cell offset in whole art pixels (so tufts stay on the pixel grid), derived from
