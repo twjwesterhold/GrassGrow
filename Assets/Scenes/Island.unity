@@ -171,16 +171,17 @@ MonoBehaviour:
   _immatureTiles:
   - {fileID: 11400000, guid: 6b153c93aff98452fabfc65b770bc1d3, type: 2}
   _matureTiles:
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
-  - {fileID: 11400000, guid: ee89d4653ec014680bee91521a8bd1d7, type: 2}
+  - {fileID: 11400000, guid: dcbf294e3cddd4225833f81692c552fe, type: 2}
+  - {fileID: 11400000, guid: d77c676e75bc842f7bd3e54d2442f2f0, type: 2}
+  - {fileID: 11400000, guid: 93c94ee4fb056453f9733beb07678f94, type: 2}
+  - {fileID: 11400000, guid: 5b96ebfb806244e3bb65682657e7067b, type: 2}
+  - {fileID: 11400000, guid: 21626b29477a44505baeb4e3910dff5e, type: 2}
+  - {fileID: 11400000, guid: 6f32ad42d7415425687e9e8c07197152, type: 2}
+  - {fileID: 11400000, guid: f2c88e243dad54fc79691c629e5a9f29, type: 2}
+  - {fileID: 11400000, guid: f52c881343ed44202b4847e76e30decd, type: 2}
   _jitterPixels: 2
   _pixelsPerGrassCell: 8
+  _randomFlip: 1
   _baseBelowPivotPixels: 0
   _subdivision: 2
   _seed: 12346
@@ -11422,6 +11423,8 @@ GameObject:
   - component: {fileID: 1850003017}
   - component: {fileID: 1850003016}
   - component: {fileID: 1850003020}
+  - component: {fileID: 1850003022}
+  - component: {fileID: 1850003021}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -11580,6 +11583,43 @@ CircleCollider2D:
   m_CompositeOrder: 0
   m_Offset: {x: 0.027562618, y: 0.1968143}
   m_Radius: 0.2427516
+--- !u!114 &1850003021
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1850003015}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 649c69db19cbb40f79164d1763ebca99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Player.PlayerAnimator
+  _animator: {fileID: 0}
+  _renderer: {fileID: 0}
+  _movingThreshold: 0.1
+--- !u!95 &1850003022
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1850003015}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: ce89c748788d941c394d9fe45b1e0a4f, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &1976509883
 GameObject:
   m_ObjectHideFlags: 0
